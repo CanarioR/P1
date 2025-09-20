@@ -2,7 +2,12 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
+try:
+    import matplotlib.pyplot as plt
+    _HAS_MPL = True
+except Exception:
+    plt = None
+    _HAS_MPL = False
 from sklearn.preprocessing import StandardScaler
 import json
 from io import BytesIO
@@ -156,9 +161,10 @@ if run_simple:
     ]
 
     results_simple = []
-    plt.figure(figsize=(6,4))
-    plt.scatter(x_simple, y_vals, label="Datos")
     x_range = np.linspace(np.min(x_simple), np.max(x_simple), 100)
+    if _HAS_MPL:
+        plt.figure(figsize=(6,4))
+        plt.scatter(x_simple, y_vals, label="Datos")
 
     for exp in experiments_simple:
         if exp["name"] not in cases_to_run_simple:
@@ -175,24 +181,39 @@ if run_simple:
             "costs": costs
         })
 
-        plt.plot(x_range, t0 + t1 * x_range, label=f"{exp['name']}: y={t0:.2f}+{t1:.2f}x")
+        if _HAS_MPL:
+            plt.plot(x_range, t0 + t1 * x_range, label=f"{exp['name']}: y={t0:.2f}+{t1:.2f}x")
 
-    plt.xlabel(best_predictor)
-    plt.ylabel(y_col)
-    plt.title("Rectas de regresión (3 configuraciones)")
-    plt.legend()
-    st.pyplot(plt)
+    if _HAS_MPL:
+        plt.xlabel(best_predictor)
+        plt.ylabel(y_col)
+        plt.title("Rectas de regresión (3 configuraciones)")
+        plt.legend()
+        st.pyplot(plt)
+    else:
+        # Fallback: render dataset as dataframe and show predicted lines as separate series via st.line_chart
+        st.warning("matplotlib no está disponible — mostrando fallback de resultados como tabla y gráficos simples de Streamlit.")
+        # Build a small DataFrame with x_range and each prediction line
+        df_lines = pd.DataFrame({best_predictor: x_range})
+        for r in results_simple:
+            df_lines[r['config']] = r['theta0'] + r['theta1'] * x_range
+        st.line_chart(df_lines.set_index(best_predictor))
 
 
     st.subheader("Minimización del error (MSE) — Simple")
-    plt.figure(figsize=(8,4))
-    for r in results_simple:
-        plt.plot(r["costs"], label=f"{r['config']} (α={r['alpha']})")
-    plt.xlabel("Iteración")
-    plt.ylabel("Costo (MSE = 1/(2m) Σ e²)")
-    plt.title("Costo vs Iteraciones — Regresión Simple")
-    plt.legend()
-    st.pyplot(plt)
+    if _HAS_MPL:
+        plt.figure(figsize=(8,4))
+        for r in results_simple:
+            plt.plot(r["costs"], label=f"{r['config']} (α={r['alpha']})")
+        plt.xlabel("Iteración")
+        plt.ylabel("Costo (MSE = 1/(2m) Σ e²)")
+        plt.title("Costo vs Iteraciones — Regresión Simple")
+        plt.legend()
+        st.pyplot(plt)
+    else:
+        # Fallback: show cost histories as dataframe
+        costs_df = pd.DataFrame({r['config']: pd.Series(r['costs']) for r in results_simple})
+        st.line_chart(costs_df)
 
     res_df_simple = pd.DataFrame([{
         "config": r["config"],
@@ -308,14 +329,18 @@ if run_multi:
         } for r in results_multi])
         st.table(res_m_df)
 
-        plt.figure(figsize=(8,4))
-        for r in results_multi:
-            plt.plot(r["costs"], label=f"{r['config']} (α={r['alpha']})")
-        plt.xlabel("Iteración")
-        plt.ylabel("Costo (MSE)")
-        plt.title("Costo vs Iteraciones — Regresión Múltiple")
-        plt.legend()
-        st.pyplot(plt)
+        if _HAS_MPL:
+            plt.figure(figsize=(8,4))
+            for r in results_multi:
+                plt.plot(r["costs"], label=f"{r['config']} (α={r['alpha']})")
+            plt.xlabel("Iteración")
+            plt.ylabel("Costo (MSE)")
+            plt.title("Costo vs Iteraciones — Regresión Múltiple")
+            plt.legend()
+            st.pyplot(plt)
+        else:
+            costs_df_m = pd.DataFrame({r['config']: pd.Series(r['costs']) for r in results_multi})
+            st.line_chart(costs_df_m)
 
 
 
